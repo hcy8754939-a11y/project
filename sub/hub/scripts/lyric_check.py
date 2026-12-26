@@ -11,7 +11,7 @@
   3. 算人声轨相对原混音的能量（纯音乐的人声轨几乎没能量）；
   4. 对「干净的人声轨」跑 Whisper（带 VAD，VAD 空就退回无 VAD + 剔除幻听套话），
      歌词字数够多才算有人声歌词。
-需要带 faster-whisper 的 Python 环境；
+需要 AstrBot 的 python（faster-whisper 在 C:\\Users\\2\\.astrbot\\data\\site-packages）；
 demucs 用 seed-vc 的 venv（WHALELIFE_SING_PYTHON / WHALELIFE_SING_ROOT）。
 """
 import argparse

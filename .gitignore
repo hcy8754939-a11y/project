@@ -1,0 +1,12 @@
+# 运行数据 / 缓存 / 日志 / 凭证
+data/
+*.log
+*.bak
+*.tmp
+.env
+.env.*
+!.env.example
+__pycache__/
+.venv/
+.DS_Store
+voice-cache/

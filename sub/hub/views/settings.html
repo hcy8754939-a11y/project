@@ -288,6 +288,16 @@ audio{width:100%;margin-top:8px}
           <span class="hub-hint" id="cv-cfg-info"></span>
         </div>
         <div class="hr sep"></div>
+        <h3 class="sub-h">文件夹地址 <small>歌曲下载到哪 · 翻唱成品存到哪（可随时改）</small></h3>
+        <div class="row2">
+          <label class="field"><span>歌曲下载文件夹 <em>曲库没有时上网找的歌存这里；留空 = 曲库第一个文件夹下的「新增」</em></span><input id="cv-dl-dir" type="text" placeholder="例如 D:/mp3/新增"></label>
+          <label class="field"><span>翻唱输出文件夹 <em>翻唱成品 WAV 存这里；留空 = 插件默认 data/cover/out</em></span><input id="cv-out-dir" type="text" placeholder="留空 = 插件默认成品目录"></label>
+        </div>
+        <div class="row">
+          <button class="btn" id="btn-cv-dirs-save" type="button">保存文件夹地址</button>
+          <span class="hub-hint" id="cv-dirs-info"></span>
+        </div>
+        <div class="hr sep"></div>
         <h3 class="sub-h">翻唱任务 <small>批量排队 · 进度 · 取消 · 重试</small></h3>
         <label class="field"><span>批量歌名 <em>每行一首；填了这里就按这些歌排队唱（忽略上面的歌名，共用这页的音色 / 变调 / 片段设置）</em></span><textarea id="cv-batch" rows="2" spellcheck="false" placeholder="例如：&#10;牵丝戏&#10;宙船"></textarea></label>
         <div class="row">
@@ -561,6 +571,7 @@ audio{width:100%;margin-top:8px}
   }
 
   var coverCfgDirty = false;
+  var coverDirsDirty = false;
 
   function fillCover() {
     var c = S.cover || {};
@@ -577,7 +588,7 @@ audio{width:100%;margin-top:8px}
     ];
     var html = '<div class="badges">' + badges.join("") + '</div>';
     html += '<p class="hub-hint">曲库 <b>' + (c.songs == null ? "-" : c.songs) + '</b> 首 · 扫描目录：' + esc((c.songDirs || []).join("；") || "-") + '</p>';
-    html += '<p class="hub-hint">下载目录：' + esc(c.downloadDir || "-") + ' · 成品目录：' + esc(c.outDir || "-") + ' · 自动上网找歌：' + (c.autoDownload ? "开" : "关") + '</p>';
+    html += '<p class="hub-hint">歌曲下载目录：' + esc(c.downloadDir || "-") + ' · 翻唱输出目录：' + esc(c.outDir || "-") + ' · 自动上网找歌：' + (c.autoDownload ? "开" : "关") + '</p>';
     html += '<p class="hub-hint">音色目录：' + esc(c.refsDir || "-") + '（' + esc((c.voices || []).join("、") || "无 wav") + '）</p>';
     if (c.busy) html += '<p class="hub-hint warn-text">当前占用：' + esc(c.busy) + '</p>';
     $("cover-info").innerHTML = html;
@@ -617,6 +628,10 @@ audio{width:100%;margin-top:8px}
       var kbOk = !!cp.audioSeparatorOk;
       if (kbEl) { kbEl.disabled = !kbOk; kbEl.checked = kbOk && !!cp.keepBacking; }
       setText("cv-kb-info", kbOk ? "" : "未检测到 audio_separator（翻唱用的 Python 环境里），装好并 reload 插件后才能勾选");
+    }
+    if (!coverDirsDirty) {
+      var dld = $("cv-dl-dir"); if (dld) dld.value = c.downloadDir || "";
+      var outd = $("cv-out-dir"); if (outd) outd.value = c.outDir || "";
     }
     renderJob();
   }
@@ -1015,6 +1030,23 @@ audio{width:100%;margin-top:8px}
     }
   }
 
+  async function saveCoverDirs() {
+    var btn = $("btn-cv-dirs-save"); btn.disabled = true;
+    try {
+      var dl = ($("cv-dl-dir") ? $("cv-dl-dir").value.trim() : "");
+      var out = ($("cv-out-dir") ? $("cv-out-dir").value.trim() : "");
+      var j = await post("/api/library/settings", { download_dir: dl, out_dir: out });
+      coverDirsDirty = false; libDirty = false;
+      if (j.data && j.data.state) { S = j.data.state; render(); }
+      fillCover(); fillLibrary();
+      setText("cv-dirs-info", "已保存");
+      notice("文件夹地址已保存，下次下载 / 翻唱即生效。", "ok");
+    } catch (e) {
+      notice("保存文件夹地址失败：" + e.message, "err");
+      setText("cv-dirs-info", "保存失败");
+    } finally { btn.disabled = false; }
+  }
+
   async function cancelCover() {
     try {
       var j = await post("/api/cover/cancel", {});
@@ -1129,9 +1161,10 @@ audio{width:100%;margin-top:8px}
         auto_download: $("lib-autodl").checked,
         download_source: $("lib-source").value,
         download_dir: $("lib-dl-dir").value.trim(),
+        out_dir: $("cv-out-dir") ? $("cv-out-dir").value.trim() : undefined,
         auto_hq_source: $("lib-autohq").checked
       });
-      libDirty = false;
+      libDirty = false; coverDirsDirty = false;
       if (j.data && j.data.state) { S = j.data.state; render(); }
       fillLibrary();
       setText("lib-save-info", "已保存");
@@ -1296,6 +1329,17 @@ audio{width:100%;margin-top:8px}
   $("ref-player").addEventListener("error", function () { notice("这个参考音放不了：可能不在嗓子允许的 refs 目录里，或不是有效的 wav。", "warn"); });
   $("btn-cv-sing").addEventListener("click", startSing);
   if ($("btn-cv-savecfg")) $("btn-cv-savecfg").addEventListener("click", saveCoverCfg);
+  if ($("btn-cv-dirs-save")) $("btn-cv-dirs-save").addEventListener("click", saveCoverDirs);
+  ["cv-dl-dir", "cv-out-dir"].forEach(function (id) {
+    var el = $(id);
+    if (!el) return;
+    var onEdit = function () {
+      coverDirsDirty = true; libDirty = true;
+      if (id === "cv-dl-dir" && $("lib-dl-dir")) $("lib-dl-dir").value = el.value;
+    };
+    el.addEventListener("input", onEdit);
+    el.addEventListener("change", onEdit);
+  });
   ["cv-vocal-offset", "cv-normalize", "cv-dereverb", "cv-cfg-rate", "cv-steps", "cv-f0", "cv-autof0", "cv-autoalign", "cv-keepbacking", "cv-preprocess", "cv-breath", "cv-fp16", "cv-warmth", "cv-warmth-str", "cv-reuse"].forEach(function (id) {
     var el = $(id);
     if (!el) return;
